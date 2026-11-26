@@ -1,0 +1,195 @@
+
+-- STEAL AN EGG | AUTO FLY MENU
+-- Toggle: RightShift
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local Player = Players.LocalPlayer
+local Flying = false
+local Speed = 60
+local FlyHeight = 100
+
+local BV, BG, Connection
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "EggFlyMenu"
+GUI.ResetOnSpawn = false
+GUI.Parent = game:GetService("CoreGui")
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.fromOffset(245, 205)
+Main.Position = UDim2.new(0.5, -122, 0.5, -102)
+Main.BackgroundColor3 = Color3.fromRGB(24, 27, 36)
+Main.Parent = GUI
+
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundColor3 = Color3.fromRGB(37, 43, 57)
+Title.Text = "STEAL AN EGG | FLY"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.Parent = Main
+
+local function CreateButton(name, y, color)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -24, 0, 36)
+    b.Position = UDim2.fromOffset(12, y)
+    b.BackgroundColor3 = color
+    b.Text = name
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.Parent = Main
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+    return b
+end
+
+local Toggle = CreateButton("FLY: OFF", 52, Color3.fromRGB(180,55,55))
+local SpeedButton = CreateButton("SPEED: 60", 96, Color3.fromRGB(48,105,180))
+local HeightButton = CreateButton("HEIGHT: 100", 140, Color3.fromRGB(100,85,160))
+
+local function Cleanup()
+    Flying = false
+
+    if Connection then
+        Connection:Disconnect()
+        Connection = nil
+    end
+
+    if BV then BV:Destroy() BV = nil end
+    if BG then BG:Destroy() BG = nil end
+end
+
+local function StartFly()
+    local Character = Player.Character
+    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+    local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+
+    if not Root or not Humanoid then return end
+
+    Flying = true
+
+    BV = Instance.new("BodyVelocity")
+    BV.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+    BV.Parent = Root
+
+    BG = Instance.new("BodyGyro")
+    BG.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+    BG.P = 10000
+    BG.Parent = Root
+
+    -- Automatically rise to target height
+    local TargetY = Root.Position.Y + FlyHeight
+
+    Connection = RunService.Heartbeat:Connect(function()
+        if not Flying or not Root.Parent then
+            Cleanup()
+            return
+        end
+
+        local Camera = workspace.CurrentCamera
+        local Direction = Vector3.zero
+
+        if UIS:IsKeyDown(Enum.KeyCode.W) then
+            Direction += Camera.CFrame.LookVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.S) then
+            Direction -= Camera.CFrame.LookVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.A) then
+            Direction -= Camera.CFrame.RightVector
+        end
+        if UIS:IsKeyDown(Enum.KeyCode.D) then
+            Direction += Camera.CFrame.RightVector
+        end
+
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then
+            TargetY += Speed / 60
+        elseif UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+            TargetY -= Speed / 60
+        end
+
+        local Vertical = math.clamp((TargetY - Root.Position.Y) * 3, -Speed, Speed)
+
+        BV.Velocity = Vector3.new(
+            Direction.X * Speed,
+            Vertical,
+            Direction.Z * Speed
+        )
+
+        BG.CFrame = Camera.CFrame
+    end)
+end
+
+local function StopFly()
+    if not Flying then return end
+
+    local Character = Player.Character
+    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+
+    Cleanup()
+
+    if Root then
+        -- Smoothly descend
+        local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+        local RayParams = RaycastParams.new()
+        RayParams.FilterDescendantsInstances = {Character}
+        RayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+        local Result = workspace:Raycast(
+            Root.Position,
+            Vector3.new(0, -1000, 0),
+            RayParams
+        )
+
+        if Result then
+            local GroundY = Result.Position.Y + 4
+            while Root.Parent and Root.Position.Y > GroundY + 1 do
+                local dt = RunService.Heartbeat:Wait()
+                Root.CFrame = Root.CFrame - Vector3.new(0, math.min(35 * dt, Root.Position.Y - GroundY), 0)
+            end
+        end
+
+        if Humanoid then
+            Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+    end
+end
+
+Toggle.MouseButton1Click:Connect(function()
+    if Flying then
+        StopFly()
+        Toggle.Text = "FLY: OFF"
+        Toggle.BackgroundColor3 = Color3.fromRGB(180,55,55)
+    else
+        StartFly()
+        if Flying then
+            Toggle.Text = "FLY: ON"
+            Toggle.BackgroundColor3 = Color3.fromRGB(40,160,90)
+        end
+    end
+end)
+
+SpeedButton.MouseButton1Click:Connect(function()
+    Speed = Speed + 20
+    if Speed > 200 then Speed = 20 end
+    SpeedButton.Text = "SPEED: " .. Speed
+end)
+
+HeightButton.MouseButton1Click:Connect(function()
+    FlyHeight = FlyHeight + 50
+    if FlyHeight > 300 then FlyHeight = 50 end
+    HeightButton.Text = "HEIGHT: " .. FlyHeight
+end)
+
+UIS.InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        Main.Visible = not Main.Visible
+    end
+end)
+
+print("Steal an Egg Auto Fly loaded!")
